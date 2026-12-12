@@ -9,6 +9,7 @@ namespace SignalsDotnet.Internals;
 internal class FromObservableCollectionSignal<T> : IReadOnlySignal<T> where T : INotifyCollectionChanged
 {
     readonly Subject<Unit> _collectionChanged = new();
+    readonly Observable<Unit> _mappedCollectionChanged;
     
     public FromObservableCollectionSignal(T collection, CollectionChangedSignalConfigurationDelegate? configurator = null)
     {
@@ -18,6 +19,8 @@ internal class FromObservableCollectionSignal<T> : IReadOnlySignal<T> where T : 
         {
             configuration = configurator(configuration);
         }
+
+        _mappedCollectionChanged = configuration.CollectionChangedObservableMapper(_collectionChanged);
 
         var observable = collection.OnCollectionChanged();
         if (configuration.SubscribeWeakly)
@@ -32,10 +35,10 @@ internal class FromObservableCollectionSignal<T> : IReadOnlySignal<T> where T : 
 
     void OnCollectionChanged((object? sender, NotifyCollectionChangedEventArgs e) _) => _collectionChanged.OnNext(default);
 
-    public Observable<T> Values => _collectionChanged.Select(_ => Value)
-                                                    .Prepend(() => Value);
+    public Observable<T> Values => _mappedCollectionChanged.Select(_ => Value)
+                                                          .Prepend(() => Value);
 
-    public Observable<T> FutureValues => _collectionChanged.Select(_ => Value);
+    public Observable<T> FutureValues => _mappedCollectionChanged.Select(_ => Value);
 
     readonly T _value;
     public T Value => Signal.GetValue(this, in _value);
@@ -46,6 +49,6 @@ internal class FromObservableCollectionSignal<T> : IReadOnlySignal<T> where T : 
     public event PropertyChangedEventHandler? PropertyChanged;
 #pragma warning restore CS0067
 
-    Observable<Unit> IReadOnlySignal.Values => _collectionChanged.Prepend(Unit.Default);
-    Observable<Unit> INotifySignalChanged.FutureValues => _collectionChanged;
+    Observable<Unit> IReadOnlySignal.Values => _mappedCollectionChanged.Prepend(Unit.Default);
+    Observable<Unit> INotifySignalChanged.FutureValues => _mappedCollectionChanged;
 }

@@ -494,16 +494,17 @@ public CollectionSignal<ObservableCollection<Person>> People { get; } = new();
 
 // Collection signal with throttling to batch notifications
 public CollectionSignal<ObservableCollection<Person>> People { get; } = new(
-    collectionChangedConfiguration: config => config.ThrottleOneCycle(UIReactiveScheduler)
+    collectionChangedConfiguration: config => config.ThrottleOneCycle(SynchronizationContext.Current!)
 );
 ```
 
-**Why throttle?** A call like `AddRange()` fires one `CollectionChanged` event per item, and each one would otherwise trigger a recomputation. Throttling collapses the burst into a single notification per UI frame.
+**Why throttle?** A call like `AddRange()` fires one `CollectionChanged` event per item, and each one would otherwise trigger a recomputation. Throttling collapses the burst into a single notification per UI frame. `ThrottleOneCycle` accepts either a `SynchronizationContext` (e.g. the UI one) or a `TimeProvider`.
 
 **Configuration Options:**
-- `collectionChangedConfiguration` — how collection change events are processed (throttling, filtering, …)
+- `collectionChangedConfiguration` — how collection change events are processed:
+  - `CollectionChangedObservableMapper` — transforms the stream of change notifications (throttling, filtering, …); `ThrottleOneCycle` sets it for you
+  - `SubscribeWeakly` — subscribe to collection events weakly to avoid pinning the collection (default: `true`)
 - `propertyChangedConfiguration` — the signal's own property-changed behavior
-- `SubscribeWeakly` — subscribe to collection events weakly to avoid pinning the collection (default: `false`)
 
 ### `DictionarySignal<TKey, TValue>`
 
