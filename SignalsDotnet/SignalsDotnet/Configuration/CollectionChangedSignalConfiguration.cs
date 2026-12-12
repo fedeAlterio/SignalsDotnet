@@ -8,3 +8,16 @@ public record CollectionChangedSignalConfiguration(bool SubscribeWeakly, Func<Ob
 {
     public static CollectionChangedSignalConfiguration Default => new(true, static x => x);
 }
+
+public static class CollectionChangedSignalConfigurationExtensions
+{
+    public static CollectionChangedSignalConfiguration ThrottleOneCycle(this CollectionChangedSignalConfiguration @this, TimeProvider timeProvider)
+    {
+        return @this with { CollectionChangedObservableMapper = x => @this.CollectionChangedObservableMapper(x).ThrottleOneCycle(timeProvider) };
+    }
+
+    public static CollectionChangedSignalConfiguration ThrottleOneCycle(this CollectionChangedSignalConfiguration @this, SynchronizationContext synchronizationContext)
+    {
+        return @this with { CollectionChangedObservableMapper = x => @this.CollectionChangedObservableMapper(x).ThrottleOneCycle(synchronizationContext) };
+    }
+}
