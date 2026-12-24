@@ -46,16 +46,17 @@ public class Effect : IDisposable
         return new Effect(onChange, concurrentChangeStrategy, scheduler);
     }
 
-    static Func<Unit, Observable<Unit>> ComputationDelayer(TimeProvider? scheduler)
+    static Func<Unit, Observable<Unit>?> ComputationDelayer(TimeProvider? scheduler)
     {
-        var noAtomicOperations = Observable.Defer(static () => _atomicOperationsCounter.Value is { Value: not 0 } counter
-                                                      ? WhenNoAtomicOperationIsRunning(counter)
-                                                      : _runNow);
-
         return scheduler is null
-            ? _ => noAtomicOperations
-            : _ => noAtomicOperations.ObserveOn(scheduler);
+            ? static _ => WhenNoAtomicOperationIsRunningOrNullToRunNow()
+            : _ => (WhenNoAtomicOperationIsRunningOrNullToRunNow() ?? _runNow).ObserveOn(scheduler);
     }
+
+    static Observable<Unit>? WhenNoAtomicOperationIsRunningOrNullToRunNow() =>
+        _atomicOperationsCounter.Value is { Value: not 0 } counter
+            ? WhenNoAtomicOperationIsRunning(counter)
+            : null;
 
     static Observable<Unit> WhenNoAtomicOperationIsRunning(BehaviorSubject<int> counter)
     {
