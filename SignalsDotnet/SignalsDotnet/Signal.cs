@@ -12,21 +12,21 @@ public static partial class Signal
         public static readonly Scope Untracked = new(null, null);
 
         readonly Scope? _previous;
-        Observer<INotifySignalChanged>? _observer;
+        Action<INotifySignalChanged>? _onSignalRequested;
 
-        public Scope(Observer<INotifySignalChanged>? observer, Scope? previous)
+        public Scope(Action<INotifySignalChanged>? onSignalRequested, Scope? previous)
         {
-            _observer = observer;
+            _onSignalRequested = onSignalRequested;
             _previous = previous;
         }
 
-        public bool IsTracking => Volatile.Read(ref _observer) is not null;
+        public bool IsTracking => Volatile.Read(ref _onSignalRequested) is not null;
 
-        public void Notify(INotifySignalChanged signal) => Volatile.Read(ref _observer)?.OnNext(signal);
+        public void Notify(INotifySignalChanged signal) => Volatile.Read(ref _onSignalRequested)?.Invoke(signal);
 
         public void Dispose()
         {
-            Volatile.Write(ref _observer, null);
+            Volatile.Write(ref _onSignalRequested, null);
             if (ReferenceEquals(_currentScope.Value, this))
                 _currentScope.Value = _previous;
         }
@@ -113,14 +113,16 @@ public static partial class Signal
         _currentScope.Value?.Notify(signal);
     }
 
+    internal static Scope EnterTrackingScope(Action<INotifySignalChanged> onSignalRequested)
+    {
+        var scope = new Scope(onSignalRequested, _currentScope.Value);
+        _currentScope.Value = scope;
+        return scope;
+    }
+
     internal sealed class SignalsRequestedObservable : Observable<INotifySignalChanged>
     {
-        protected override IDisposable SubscribeCore(Observer<INotifySignalChanged> observer)
-        {
-            var scope = new Scope(observer, _currentScope.Value);
-            _currentScope.Value = scope;
-            return scope;
-        }
+        protected override IDisposable SubscribeCore(Observer<INotifySignalChanged> observer) => EnterTrackingScope(observer.OnNext);
     }
 
     public readonly struct UntrackedReleaserDisposable : IDisposable

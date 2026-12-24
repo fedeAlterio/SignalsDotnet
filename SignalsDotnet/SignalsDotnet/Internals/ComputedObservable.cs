@@ -8,13 +8,13 @@ internal sealed class ComputedObservable<T> : Observable<T>
 {
     readonly Func<CancellationToken, ValueTask<T>> _func;
     readonly Func<Optional<T>> _fallbackValue;
-    readonly Func<Unit, Observable<Unit>>? _scheduler;
+    readonly Func<Unit, Observable<Unit>?>? _scheduler;
     readonly ConcurrentChangeStrategy _concurrentChangeStrategy;
     readonly FlushOrder _flushOrder;
 
     public ComputedObservable(Func<CancellationToken, ValueTask<T>> func,
                               Func<Optional<T>> fallbackValue,
-                              Func<Unit, Observable<Unit>>? scheduler = null,
+                              Func<Unit, Observable<Unit>?>? scheduler = null,
                               ConcurrentChangeStrategy concurrentChangeStrategy = default,
                               FlushOrder flushOrder = FlushOrder.WithComputations)
     {
@@ -83,11 +83,10 @@ internal sealed class ComputedObservable<T> : Observable<T>
         void FlushSignalChanged()
         {
             _cts?.Cancel();
-            var scheduler = _observable._scheduler;
-            if (scheduler is not null)
+            if (_observable._scheduler?.Invoke(Unit.Default) is { } whenToRecompute)
             {
-                scheduler(Unit.Default).Subscribe(_setCompleted)
-                                       .AddTo(ref _disconnectSubscription);
+                whenToRecompute.Subscribe(_setCompleted)
+                               .AddTo(ref _disconnectSubscription);
             }
             else
             {
@@ -148,7 +147,7 @@ internal sealed class ComputedObservable<T> : Observable<T>
                 _cts = null;
             }
 
-            var signalRequestedSubscription = Signal.SignalsRequested.Subscribe(_onSignalRequested);
+            var signalRequestedSubscription = Signal.EnterTrackingScope(_onSignalRequested);
 
             try
             {
@@ -186,6 +185,8 @@ internal sealed class ComputedObservable<T> : Observable<T>
         // valid: dispose exactly those, leaving still-live dependencies subscribed untouched.
         void DropStaleSignalSubscriptions()
         {
+            if (_signalSubscriptions.Count == _signalsRequested.Count) return;
+
             List<INotifySignalChanged>? stale = null;
             foreach (var subscribedSignal in _signalSubscriptions.Keys)
             {

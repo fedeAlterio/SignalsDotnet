@@ -76,6 +76,40 @@ public class ComputedSignalTests
         notified = false;
     }
 
+    [Fact(Timeout = 20_000)]
+    public async Task ShouldStopFollowingASignalReplacedByAnotherOne()
+    {
+        await this.SwitchToMainThread();
+        var first = new Signal<int>();
+        var second = new Signal<int>();
+        var readsTheFirst = new Signal<bool> { Value = true };
+        var computations = 0;
+
+        int ValueOfTheChosenSignal()
+        {
+            computations++;
+            return readsTheFirst.Value ? first.Value : second.Value;
+        }
+
+        var computed = Signal.Computed(ValueOfTheChosenSignal);
+        using var subscription = computed.Values.Subscribe(static _ => { });
+
+        readsTheFirst.Value = false;
+        computations = 0;
+        first.Value = 1;
+        computations.Should().Be(0);
+
+        second.Value = 2;
+        computations.Should().Be(1);
+        computed.Value.Should().Be(2);
+
+        readsTheFirst.Value = true;
+        computations = 0;
+        second.Value = 3;
+        computations.Should().Be(0);
+        computed.Value.Should().Be(1);
+    }
+
     [Fact]
     public async Task Untracked_ShouldNotTrack_SignalChanges()
     {
